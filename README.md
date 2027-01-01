@@ -60,7 +60,7 @@ Hold a button (or a key) to talk. Release to stop. Everyone on the same channel 
 - **Microphone and speaker selection**, mic gain that reaches your listeners, and radio tones
 
 ---
-<img src="docs/ptt-radio-desktop.png" alt="PTT-Radio — open-source push-to-talk over WebRTC" width="100%"/>
+
 ## Getting started
 
 One machine runs the server. Everyone else just opens a web page, or uses the [desktop app](#desktop-app).
