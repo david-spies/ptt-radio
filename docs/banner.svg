@@ -179,13 +179,13 @@
   <!-- Mini badge strip -->
   <rect x="118" y="184" width="48" height="16" rx="3" fill="#052e16"/>
   <text x="142" y="195" text-anchor="middle" class="mono" font-size="9"
-        fill="#22c55e" letter-spacing="0.5">v1.0.0</text>
+        fill="#22c55e" letter-spacing="0.5">v2.1.0</text>
   <rect x="172" y="184" width="40" height="16" rx="3" fill="#1a2e1a"/>
   <text x="192" y="195" text-anchor="middle" class="mono" font-size="9"
         fill="#4ade80" letter-spacing="0.5">MIT</text>
   <rect x="218" y="184" width="52" height="16" rx="3" fill="#1a2e1a"/>
   <text x="244" y="195" text-anchor="middle" class="mono" font-size="9"
-        fill="#4ade80" letter-spacing="0.5">Node 18+</text>
+        fill="#4ade80" letter-spacing="0.5">Node 20+</text>
   <rect x="276" y="184" width="48" height="16" rx="3" fill="#1a2e1a"/>
   <text x="300" y="195" text-anchor="middle" class="mono" font-size="9"
         fill="#4ade80" letter-spacing="0.5">React 18</text>

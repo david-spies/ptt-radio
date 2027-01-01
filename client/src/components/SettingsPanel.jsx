@@ -1,188 +1,131 @@
-import { useState, useCallback } from "react";
+import { cloneElement, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useKeyCapture } from "../hooks/useKeyBind.js";
+import { defaultSignalingUrl } from "../engine/channel.js";
 
-const inputStyle = {
-  background: "#060e06",
-  border: "1px solid #1a2e1a",
-  borderRadius: 4,
-  color: "#86efac",
-  fontFamily: "'IBM Plex Mono', monospace",
-  fontSize: 12,
-  padding: "7px 10px",
-  outline: "none",
-  width: "100%",
-};
-
-const labelStyle = {
-  fontFamily: "'IBM Plex Mono', monospace",
-  fontSize: 10,
-  color: "#4ade80",
-  letterSpacing: 1,
-  opacity: 0.7,
-  display: "block",
-  marginBottom: 5,
-};
-
-function Field({ label, children }) {
+function Field({ label, hint, children }) {
+  const id = useId();
   return (
-    <div style={{ display: "flex", flexDirection: "column", marginBottom: 14 }}>
-      <label style={labelStyle}>{label}</label>
-      {children}
+    <div style={{ marginBottom: 14 }}>
+      <label htmlFor={id} style={{ display: "block", marginBottom: 5, color: "#4ade80", letterSpacing: 1, fontSize: 11 }}>
+        {label}
+      </label>
+      {cloneElement(children, { id })}
+      {hint && <div className="hint" style={{ marginTop: 4 }}>{hint}</div>}
     </div>
   );
 }
 
-export function SettingsPanel({ settings, onChange, devices, onClose }) {
-  const [capturingKey, setCapturingKey] = useState(false);
+const Heading = ({ children }) => (
+  <h2 className="hint" style={{ letterSpacing: 2, fontWeight: 400, borderBottom: "1px solid #1f3a1f", margin: "6px 0 12px", paddingBottom: 4 }}>
+    {children}
+  </h2>
+);
 
-  const { start: startCapture } = useKeyCapture(useCallback((code) => {
-    setCapturingKey(false);
-    onChange({ ...settings, pttKey: code });
-  }, [settings, onChange]));
+// Changing any of these means rejoining, so they apply on close, not per keystroke.
+const DRAFTED = ["callsign", "room", "key", "signalingUrl"];
 
-  const handleCaptureKey = () => {
-    setCapturingKey(true);
-    startCapture();
+export function SettingsPanel({ settings, onChange, devices, desktop, onClose }) {
+  const [draft, setDraft] = useState(() => Object.fromEntries(DRAFTED.map((k) => [k, settings[k]])));
+  const [capturing, setCapturing] = useState(null); // which hotkey setting is waiting for a key
+  const panelRef = useRef(null);
+
+  const { start } = useKeyCapture(useCallback((code) => {
+    setCapturing(null);
+    if (code) onChange({ [capturing]: code });
+  }, [onChange, capturing]));
+
+  const close = () => {
+    onChange({ ...draft, room: draft.room.trim() || "alpha-1", callsign: draft.callsign.trim() });
+    onClose();
   };
 
-  const set = (key) => (e) => {
-    const val = e.target.type === "range"
-      ? parseFloat(e.target.value)
-      : e.target.type === "number"
-        ? parseInt(e.target.value, 10)
-        : e.target.value;
-    onChange({ ...settings, [key]: val });
-  };
+  useEffect(() => { panelRef.current.focus(); }, []);
+
+  const edit = (key) => ({ value: draft[key], onChange: (e) => setDraft((d) => ({ ...d, [key]: e.target.value })) });
+  const live = (key, parse = (v) => v) => ({ value: settings[key], onChange: (e) => onChange({ [key]: parse(e.target.value) }) });
+  const deviceOptions = (list, fallback) => [
+    <option key="" value="">{fallback}</option>,
+    ...list.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Device ${d.deviceId.slice(0, 6)}`}</option>),
+  ];
+
+  const hotkeyButton = (name) => (
+    <button type="button" className={`btn ${capturing === name ? "on" : ""}`} style={{ width: "100%" }}
+      disabled={!!capturing && capturing !== name} onClick={() => { setCapturing(name); start(); }}>
+      {capturing === name ? "Press a key (Esc cancels)" : `${settings[name] || "Off"}: click to change`}
+    </button>
+  );
 
   return (
-    <div style={{
-      position: "absolute",
-      inset: 0,
-      background: "rgba(2,9,2,0.95)",
-      backdropFilter: "blur(10px)",
-      borderRadius: 14,
-      padding: 22,
-      zIndex: 20,
-      overflowY: "auto",
-      display: "flex",
-      flexDirection: "column",
-    }}>
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: "#86efac", letterSpacing: 3 }}>
-          CONFIGURATION
-        </span>
-        <button
-          onClick={onClose}
-          style={{
-            background: "none", border: "1px solid rgba(255,255,255,0.12)",
-            color: "#8a9e8a", cursor: "pointer", borderRadius: 4,
-            padding: "4px 10px", fontFamily: "'IBM Plex Mono', monospace", fontSize: 10,
-          }}
-        >
-          ESC / CLOSE
+    <form
+      ref={panelRef} tabIndex={-1} role="dialog" aria-label="Configuration"
+      onSubmit={(e) => { e.preventDefault(); close(); }}
+      onKeyDown={(e) => { if (e.key === "Escape" && !capturing) close(); }}
+      style={{
+        position: "absolute", inset: 0, zIndex: 20, padding: 22, overflowY: "auto", outline: "none",
+        background: "#030a03", borderRadius: 14,
+      }}
+    >
+      <div className="row between" style={{ marginBottom: 16 }}>
+        <h1 style={{ fontSize: 13, letterSpacing: 3 }}>CONFIGURATION</h1>
+        <button type="submit" className="btn small on">SAVE &amp; CLOSE</button>
+      </div>
+
+      <Heading>CHANNEL</Heading>
+      <Field label="CALLSIGN" hint="The name others see when you talk.">
+        <input className="input" maxLength={20} autoComplete="nickname" placeholder="e.g. Eagle" {...edit("callsign")} />
+      </Field>
+      <Field label="ROOM" hint="Everyone with the same room and channel number hears each other.">
+        <input className="input" maxLength={40} spellCheck={false} {...edit("room")} />
+      </Field>
+      <Field label="PRIVATE KEY" hint="Optional. Only people with the same key can find this channel.">
+        <input className="input" maxLength={64} spellCheck={false} autoComplete="off" placeholder="Blank = open channel" {...edit("key")} />
+      </Field>
+
+      <Heading>AUDIO</Heading>
+      <Field label="MICROPHONE">
+        <select className="input" {...live("inputDevice")}>{deviceOptions(devices.inputs, "Default microphone")}</select>
+      </Field>
+      {"setSinkId" in AudioContext.prototype && (
+        <Field label="SPEAKER">
+          <select className="input" {...live("outputDevice")}>{deviceOptions(devices.outputs, "Default speaker")}</select>
+        </Field>
+      )}
+      <Field label={`MIC GAIN ${Math.round(settings.inputGain * 100)}%`}>
+        <input type="range" min="0" max="3" step="0.05" {...live("inputGain", Number)} />
+      </Field>
+      <Field label={`VOLUME ${Math.round(settings.outputGain * 100)}%`}>
+        <input type="range" min="0" max="2" step="0.05" {...live("outputGain", Number)} />
+      </Field>
+      <label className="row" style={{ marginBottom: 14 }}>
+        <input type="checkbox" checked={settings.tones} onChange={(e) => onChange({ tones: e.target.checked })} />
+        Radio tones (go, over, busy)
+      </label>
+
+      <Heading>PUSH TO TALK</Heading>
+      <Field label="MODE">
+        <select className="input" {...live("pttMode")}>
+          <option value="hold">Hold to talk</option>
+          <option value="toggle">Press to start, press to stop</option>
+        </select>
+      </Field>
+      <Field label={desktop.present ? "HOTKEY IN THIS WINDOW" : "HOTKEY"}>{hotkeyButton("pttKey")}</Field>
+      {desktop.present && (
+        <Field label="HOTKEY IN ANY WINDOW" hint={desktop.problem
+          ?? "Other apps still receive this key, so pick one that does nothing on its own, like a right-hand Ctrl."}>
+          {hotkeyButton("globalKey")}
+        </Field>
+      )}
+      {desktop.present && (
+        <button type="button" className="btn small" style={{ marginBottom: 14 }} disabled={!settings.globalKey}
+          onClick={() => onChange({ globalKey: "" })}>
+          Turn off the any-window hotkey
         </button>
-      </div>
+      )}
 
-      {/* Network */}
-      <div style={{ marginBottom: 6 }}>
-        <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 9, color: "#4ade80", opacity: 0.4, letterSpacing: 2, marginBottom: 10 }}>
-          ── NETWORK ──────────────────────────────
-        </div>
-        <Field label="SIGNALING SERVER">
-          <input
-            type="text"
-            style={inputStyle}
-            value={settings.signalingUrl || ""}
-            onChange={set("signalingUrl")}
-            placeholder="wss://signal.your-domain.com"
-            spellCheck={false}
-          />
-          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 9, color: "#1a3a1a", marginTop: 4 }}>
-            Leave blank to use demo mode (local PTT only)
-          </div>
-        </Field>
-        <Field label="ROOM / CHANNEL NAME">
-          <input
-            type="text"
-            style={inputStyle}
-            value={settings.room || ""}
-            onChange={set("room")}
-            placeholder="alpha-team"
-            spellCheck={false}
-          />
-        </Field>
-      </div>
-
-      {/* Audio */}
-      <div style={{ marginBottom: 6 }}>
-        <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 9, color: "#4ade80", opacity: 0.4, letterSpacing: 2, marginBottom: 10 }}>
-          ── AUDIO ────────────────────────────────
-        </div>
-        <Field label="INPUT DEVICE">
-          <select style={inputStyle} value={settings.inputDevice || ""} onChange={set("inputDevice")}>
-            <option value="">Default Microphone</option>
-            {(devices.inputs || []).map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label || `Microphone (${d.deviceId.slice(0, 8)})`}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label={`INPUT GAIN: ${Math.round(settings.inputGain * 100)}%`}>
-          <input type="range" min="0" max="3" step="0.05" value={settings.inputGain} onChange={set("inputGain")} style={{ accentColor: "#22c55e" }} />
-        </Field>
-        <Field label={`OUTPUT GAIN: ${Math.round(settings.outputGain * 100)}%`}>
-          <input type="range" min="0" max="2" step="0.05" value={settings.outputGain} onChange={set("outputGain")} style={{ accentColor: "#22c55e" }} />
-        </Field>
-      </div>
-
-      {/* Controls */}
-      <div style={{ marginBottom: 6 }}>
-        <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 9, color: "#4ade80", opacity: 0.4, letterSpacing: 2, marginBottom: 10 }}>
-          ── CONTROLS ─────────────────────────────
-        </div>
-        <Field label="PTT HOTKEY">
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <input
-              type="text"
-              style={{ ...inputStyle, flex: 1 }}
-              value={capturingKey ? "PRESS ANY KEY..." : settings.pttKey || "Space"}
-              readOnly
-            />
-            <button
-              onClick={handleCaptureKey}
-              style={{
-                background: capturingKey ? "#0a2a0a" : "#060e06",
-                border: `1px solid ${capturingKey ? "#22c55e" : "#1a2e1a"}`,
-                color: capturingKey ? "#22c55e" : "#4ade80",
-                cursor: "pointer", borderRadius: 4,
-                padding: "7px 12px", fontFamily: "'IBM Plex Mono', monospace", fontSize: 10,
-                whiteSpace: "nowrap",
-              }}
-            >
-              {capturingKey ? "LISTENING..." : "REBIND"}
-            </button>
-          </div>
-        </Field>
-        <Field label={`CHANNEL: ${settings.channel || 1}`}>
-          <input type="range" min="1" max="99" step="1" value={settings.channel || 1} onChange={set("channel")} style={{ accentColor: "#22c55e" }} />
-        </Field>
-      </div>
-
-      <button
-        onClick={onClose}
-        style={{
-          marginTop: "auto",
-          paddingTop: 16,
-          background: "#0a1a0a", border: "1px solid #22c55e",
-          color: "#22c55e", cursor: "pointer", borderRadius: 6,
-          padding: "10px", fontFamily: "'IBM Plex Mono', monospace",
-          fontSize: 11, letterSpacing: 1,
-        }}
-      >
-        SAVE &amp; CLOSE
-      </button>
-    </div>
+      <Heading>ADVANCED</Heading>
+      <Field label="SIGNAL SERVER" hint="Leave blank unless the server runs somewhere else.">
+        <input className="input" spellCheck={false} placeholder={defaultSignalingUrl()} {...edit("signalingUrl")} />
+      </Field>
+    </form>
   );
 }

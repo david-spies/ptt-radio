@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+<title>PTT-Radio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh; display: grid; place-items: center; padding: 20px;
+    background: linear-gradient(160deg, #020902, #060e06); color: #86efac;
+    font: 13px/1.6 "IBM Plex Mono", "DejaVu Sans Mono", Consolas, Menlo, monospace;
+  }
+  form { width: 100%; max-width: 420px; padding: 24px; background: #090e09; border: 1px solid #1f3a1f; border-radius: 14px; }
+  h1 { font-size: 15px; letter-spacing: 3px; margin-bottom: 16px; }
+  label { display: block; margin-bottom: 6px; color: #4ade80; }
+  input, button { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #1f3a1f; background: #060e06; color: inherit; font: inherit; }
+  input::placeholder { color: #5b7d63; }
+  button { margin-top: 14px; border-color: #22c55e; color: #22c55e; background: #0a1a0a; cursor: pointer; letter-spacing: 1px; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid #22c55e; outline-offset: 2px; }
+  p { color: #7fa88a; margin-top: 14px; font-size: 12px; }
+  #error { color: #fca5a5; }
+  #error:empty { display: none; }
+</style>
+</head>
+<body>
+  <form>
+    <h1>PTT-RADIO</h1>
+    <label for="address">Server address or invite link</label>
+    <input id="address" autofocus spellcheck="false" placeholder="192.168.1.20" />
+    <p id="error" role="alert"></p>
+    <button>CONNECT</button>
+    <p>On the machine that runs the server, use <b>localhost</b>.</p>
+  </form>
+  <script src="connect.js"></script>
+</body>
+</html>

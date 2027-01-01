@@ -6,7 +6,7 @@
 <br/>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=flat-square&labelColor=070e07&color=22c55e)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-18%2B-22c55e?style=flat-square&logo=node.js&logoColor=22c55e&labelColor=070e07)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-22c55e?style=flat-square&logo=node.js&logoColor=22c55e&labelColor=070e07)](https://nodejs.org)
 [![React](https://img.shields.io/badge/React-18-22c55e?style=flat-square&logo=react&logoColor=22c55e&labelColor=070e07)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-7-22c55e?style=flat-square&logo=vite&logoColor=22c55e&labelColor=070e07)](https://vitejs.dev)
 [![WebRTC](https://img.shields.io/badge/WebRTC-P2P-22c55e?style=flat-square&logo=webrtc&logoColor=22c55e&labelColor=070e07)](https://webrtc.org)
@@ -14,7 +14,7 @@
 [![Encrypted](https://img.shields.io/badge/Encrypted-SRTP-22c55e?style=flat-square&labelColor=070e07&color=22c55e)](https://datatracker.ietf.org/doc/html/rfc3711)
 [![Transport](https://img.shields.io/badge/Transport-WebSocket_%2B_UDP-22c55e?style=flat-square&labelColor=070e07&color=22c55e)](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)
 [![Docker](https://img.shields.io/badge/Docker-ready-22c55e?style=flat-square&logo=docker&logoColor=22c55e&labelColor=070e07)](docker-compose.yml)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-22c55e?style=flat-square&labelColor=070e07&color=22c55e)](CONTRIBUTING.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-22c55e?style=flat-square&labelColor=070e07&color=22c55e)](#contributing)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 **Open-source push-to-talk voice communication over WebRTC.**
 
-Hold a button (or keyboard hotkey) to speak. Release to send. Anyone in the same room hears you in real time — no telephony, no audio servers, no third-party services required. Audio travels directly peer-to-peer over encrypted WebRTC (SRTP/Opus), with a tiny WebSocket signaling relay for peer discovery only.
+Hold a button (or a key) to talk. Release to stop. Everyone on the same channel hears you live. Audio travels directly between browsers over encrypted WebRTC (Opus/SRTP). A small signaling server introduces peers and decides who may talk. It never touches audio.
 
 ```
   ┌───────── Machine A ──────────┐      ┌───────── Machine B ──────────┐
@@ -33,10 +33,9 @@ Hold a button (or keyboard hotkey) to speak. Release to send. Anyone in the same
   └──────────┬───────────────────┘      └───────────────┬──────────────┘
              │   WebRTC P2P (SRTP/UDP)                  │
              └──────────────────────────────────────────┘
-                           ↕ signaling only ↕
+                     ↕ signaling + floor control ↕
                    ┌───────────────────────────┐
                    │   PTT-Radio Signal Server │
-                   │   WebSocket — port 3001   │
                    └───────────────────────────┘
 ```
 
@@ -44,565 +43,381 @@ Hold a button (or keyboard hotkey) to speak. Release to send. Anyone in the same
 
 ## Features
 
-- **True half-duplex PTT** — hold to transmit, release to end packet
-- **WebRTC mesh** — encrypted peer-to-peer audio (SRTP), no audio touches the server
-- **Opus codec** — 48 kHz, 20 ms frames, native to all modern browsers, zero WASM
-- **Live VU meter** — 24-segment LED-style input level display
-- **Oscilloscope waveform ring** — real-time canvas visualization during TX
-- **Multi-peer rooms** — up to 8 peers per channel, unlimited channels
-- **ICE restart** — automatic reconnection on network changes
-- **Demo mode** — works fully offline, no signaling server needed for local testing
-- **Rebindable hotkey** — any key, captured live via one-shot listener
-- **Persisted settings** — localStorage: server URL, room, hotkey, gain, channel
-- **Docker-ready** — multi-stage builds for both client (Nginx) and server (Node)
-- **PWA manifest** — installable as a desktop/mobile web app
+- **Real half-duplex**: the server grants the channel to one talker at a time. Everyone else gets a busy tone.
+- **Mic off means off**: no audio packets leave your machine unless you hold the channel
+- **One-click start**: POWER ON opens the mic and joins. No server address to type.
+- **Channels 1–99** in every room, tuned from the display like a handheld
+- **Private channels**: add a key, and only people with the same key can find you
+- **Invite links** that carry the room, channel and key
+- **Callsigns**, and a live view of who is talking
+- **Replay** the last message you received
+- **Hold or toggle** to talk, with any hotkey, mouse or touch
+- **[Desktop app](#desktop-app)** with a talk key that works in any window
+- **Stuck-key protection**: releases when the window loses focus, and after a time limit
+- **Automatic reconnection** after network or server interruptions
+- **Link quality** measured per peer, with a marker for relayed connections
+- **TURN support** for networks that block direct connections
+- **Microphone and speaker selection**, mic gain that reaches your listeners, and radio tones
 
 ---
 
-## Directory Structure
+## Getting started
+
+One machine runs the server. Everyone else just opens a web page, or uses the [desktop app](#desktop-app).
+
+| I want to talk… | Go to |
+|---|---|
+| between two windows, to try it out | [Step 1](#step-1-run-it) |
+| between machines and phones in my home or office | [Step 2](#step-2-use-it-on-your-own-network) |
+| to people somewhere else | [Step 3](#step-3-reach-people-outside-your-network) |
+
+### Step 1: Run it
+
+1. Install [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or newer. Check with `docker compose version`.
+2. Download and start PTT-Radio:
+
+   ```bash
+   git clone https://github.com/david-spies/ptt-radio.git
+   cd ptt-radio
+   docker compose up --build -d
+   ```
+
+3. Open **http://localhost:8080** in a browser (not in the terminal).
+4. Click **POWER ON** and allow the microphone. The display shows **ONLINE**.
+5. Open a second window at the same address and power it on. Each window now lists the other under **ON THIS CHANNEL**.
+6. Hold **Space**, or the round button, and talk. Release to stop. Use headphones, or the speaker will feed the microphone.
+
+No configuration file is needed. The server keeps running after a reboot, as long as Docker starts with the machine. Stop it with `docker compose down`.
+
+### Step 2: Use it on your own network
+
+Browsers only allow the microphone on `localhost` or over HTTPS, so other devices connect to port **8443** with `https://`.
+
+1. On the machine running the server, find its network address:
+
+   ```bash
+   hostname -I | awk '{print $1}'      # Linux, for example 192.168.1.20
+   ```
+
+   On macOS use `ipconfig getifaddr en0`. On Windows use `ipconfig` and read the IPv4 address. Ignore addresses starting with `172.`, which usually belong to Docker. You do not need your public IP.
+
+2. Put that address in the server's certificate. Use **your** address here:
+
+   ```bash
+   echo "TLS_HOSTS=192.168.1.20" > .env
+   docker compose down -v      # removes the old certificate, nothing else
+   docker compose up -d
+   ```
+
+3. On each other device, on the same network, open `https://192.168.1.20:8443`.
+4. The browser warns once, because the certificate is your own and not from a public authority. Continue past it:
+   - **Chrome, Edge:** Advanced → Proceed
+   - **Firefox:** Advanced → Accept the Risk and Continue
+   - **Safari, iPhone, iPad:** Show Details → visit this website
+5. Click **POWER ON** and allow the microphone.
+
+Everyone starts in room `alpha-1` on channel 1, so they hear each other right away. Set a **callsign** under **CFG** so others see a name. To invite someone, open the `https://` address yourself and click **INVITE**: a link copied from `localhost` only works on that one machine.
+
+Your router may hand the server a new address one day. Reserve its address in the router's settings to avoid that.
+
+### Step 3: Reach people outside your network
+
+Your public IP address alone is not enough: home routers block incoming connections, and many providers share one address between customers. Pick one of these instead.
+
+| | A: Private network | B: Public link from home | C: Cloud server |
+|---|---|---|---|
+| Good for | Family, a small team | Guests, with nothing to install | A permanent service |
+| Others install | Tailscale | Nothing | Nothing |
+| You need | A free Tailscale account | A free Tailscale account | A server and a domain name |
+| Your machine must stay on | Yes | Yes | No |
+| Certificate warning | None | None | None |
+
+#### A: Private network with Tailscale
+
+[Tailscale](https://tailscale.com) joins devices into one private network, wherever they are.
+
+1. Install Tailscale on the machine running PTT-Radio, and on every device that should join. Sign them in to the same Tailscale network, inviting other people to yours.
+2. On the PTT-Radio machine:
+
+   ```bash
+   sudo tailscale serve --bg 8080
+   ```
+
+   The first time, it may ask you to enable HTTPS for your network. Follow the link it prints.
+3. It prints an address like `https://my-machine.tail1234.ts.net`. Open that on every device, and on the PTT-Radio machine too, so that **INVITE** copies a link that works for everyone.
+
+It keeps running after a reboot. Turn it off with `sudo tailscale serve reset`.
+
+#### B: Public link from home with Tailscale Funnel
+
+Only your machine needs Tailscale. Anyone with the link can open the page, so use a private key.
+
+1. Install Tailscale on the machine running PTT-Radio, then:
+
+   ```bash
+   sudo tailscale serve reset          # only if you used option A before
+   sudo tailscale funnel --bg 8080
+   ```
+
+   Approve the prompt if it asks to enable HTTPS and Funnel. A new address can take up to 10 minutes to work.
+2. Open the address it prints. In **CFG**, set a long **private key**.
+3. Click **INVITE** and send the link. It includes the key.
+
+Turn it off with `sudo tailscale funnel reset`. Funnel only carries the page and the introductions. Audio still goes directly between the browsers, and some networks, mobile ones especially, block that. If people see each other but stay on "linking", you need a relay, which is part of option C.
+
+#### C: Cloud server
+
+These steps are for a small Ubuntu server with Docker, a public IP, and a domain name. `radio.example.com` stands for your own name throughout.
+
+1. Create a DNS **A record** pointing `radio.example.com` to the server's public IP.
+2. In the provider's firewall, allow: TCP **80** and **443**, TCP and UDP **3478**, and UDP **49160–49200**. Leave 8080 and 8443 closed.
+3. On the server, start PTT-Radio as in [Step 1](#step-1-run-it).
+4. Install [Caddy](https://caddyserver.com), which gets a real certificate by itself:
+
+   ```bash
+   sudo apt install caddy
+   ```
+
+   Replace `/etc/caddy/Caddyfile` with this, then run `sudo systemctl reload caddy`:
+
+   ```
+   radio.example.com {
+       reverse_proxy localhost:8080
+   }
+   ```
+
+5. Add a relay for people on strict networks. Create a secret with `openssl rand -hex 32`, then `sudo apt install coturn` and replace `/etc/turnserver.conf`:
+
+   ```
+   listening-port=3478
+   external-ip=YOUR.SERVER.PUBLIC.IP
+   realm=radio.example.com
+   use-auth-secret
+   static-auth-secret=YOUR_SECRET
+   min-port=49160
+   max-port=49200
+   no-multicast-peers
+   denied-peer-ip=10.0.0.0-10.255.255.255
+   denied-peer-ip=172.16.0.0-172.31.255.255
+   denied-peer-ip=192.168.0.0-192.168.255.255
+   denied-peer-ip=169.254.0.0-169.254.255.255
+   no-tls
+   no-dtls
+   no-cli
+   ```
+
+   ```bash
+   sudo systemctl enable coturn && sudo systemctl restart coturn
+   ```
+
+6. Tell PTT-Radio about both. Run `cp server/.env.example server/.env` and set:
+
+   ```
+   ALLOWED_ORIGINS=https://radio.example.com
+   TURN_URLS=turn:radio.example.com:3478
+   TURN_SECRET=YOUR_SECRET
+   ```
+
+   Apply it with `docker compose up -d`.
+7. Open `https://radio.example.com`, power on, and click **INVITE**.
+
+The relay forwards audio that is still encrypted, and browsers only ever receive short-lived passwords for it. People using it are marked "relay" in the channel list.
+
+### Check that it is running
+
+```bash
+docker compose ps                       # both containers up, signal healthy
+curl http://localhost:3001/health       # rooms and peers currently connected
+docker compose logs -f
+```
+
+---
+
+## Desktop app
+
+The desktop app shows the same radio, plus what a browser can't do:
+
+- **A talk key that works in any window**, even while the radio is minimised. It starts as the **right-hand Ctrl** key.
+- **A tray icon** that is red while you are on the air, amber while someone is talking, and green when idle
+- **Always on top**, in the Radio menu
+- It remembers your server, and asks about a self-made certificate only once
+
+It connects to a server you have already set up in [Getting started](#getting-started).
+
+### Install on Linux Mint, Ubuntu or Debian (64-bit)
+
+1. Download the `.deb` file from [Releases](https://github.com/david-spies/ptt-radio/releases), or build it as below.
+2. Install it:
+
+   ```bash
+   sudo apt install ./ptt-radio-2.1.0-linux-amd64.deb
+   ```
+
+3. Start **PTT-Radio** from the menu, or run `ptt-radio`.
+4. Enter the server: `localhost` on the machine that runs it, its address such as `192.168.1.20` anywhere else, or paste an invite link.
+5. Click **POWER ON**, switch to another window, hold the right-hand **Ctrl** and talk.
+
+Change or turn off the key under **CFG → Hotkey in any window**. Other apps still receive the key, so choose one that does nothing on its own. The app watches the keyboard for that one key. No other key press reaches the radio page or the network. Closing the window quits the app, so it never leaves a hidden microphone.
+
+### Build it
+
+Needs Node.js 22.12 or newer.
+
+```bash
+npm install --prefix desktop
+npm run desktop             # run from source
+npm run desktop:build       # installer in desktop/dist/
+```
+
+| System | Status |
+|---|---|
+| Linux with X11 (Linux Mint's default) | Tested |
+| Linux with Wayland | The radio works. The any-window key does not, because Wayland hides other windows' keys from apps. |
+| Windows, macOS | Build on that system with the same commands. Not tested yet, and unsigned, so the system will warn. |
+
+---
+
+## Development
+
+Needs Node.js 20.19 or newer, or 22.12 for the desktop app.
+
+```bash
+npm install && npm run install:all
+npm run dev          # client on http://localhost:5173, signaling on port 3001
+```
+
+### Tests
+
+```bash
+npm test             # signaling server and channel logic
+npm run lint
+npm run build && npm run test:e2e
+```
+
+The end-to-end test drives real Chrome windows with a synthetic microphone and measures the sound reaching each listener. Set `CHROME_PATH` if Chrome is not in its usual place. To test a running stack, use `BASE_URL=https://localhost:8443 npm run test:e2e`.
+
+With a stack running, `npm run test:desktop` does the same for the desktop app on Linux, holding the key while another window has focus. It needs X11, `xdotool`, `xterm` and ImageMagick.
+
+---
+
+## Configuration
+
+### CFG panel
+
+| Setting | Default | Notes |
+|---|---|---|
+| Callsign | *(peer id)* | The name others see |
+| Room | `alpha-1` | Not case-sensitive |
+| Private key | *(none)* | Same room, channel and key needed to meet |
+| Microphone, Speaker | System default | Speaker selection needs a browser that supports it, such as Chrome or Edge |
+| Mic gain, Volume | 100% | Up to 300% and 200%. A limiter stops a boosted mic from clipping. |
+| Radio tones | On | Heard only by you |
+| Mode | Hold to talk | Or press to start, press to stop |
+| Hotkey | `Space` | Works while the page has focus |
+| Hotkey in any window | Right `Ctrl` | [Desktop app](#desktop-app) only |
+| Signal server | *(blank)* | Blank uses the server that delivered the page |
+
+Settings, including the private key, are saved in the browser's `localStorage`.
+
+### Server environment
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PORT` | `3001` | Fixed at 3001 under Docker Compose |
+| `MAX_ROOMS` | `500` | |
+| `MAX_PEERS` | `8` | Per channel. A talker uploads one copy per listener. |
+| `MAX_TX_SECONDS` | `60` | Longest single transmission |
+| `HEARTBEAT_MS` | `20000` | How often dead connections are detected |
+| `MSG_MAX_BYTES` | `65536` | |
+| `ALLOWED_ORIGINS` | *(any)* | Comma-separated. Set this in production. |
+| `STUN_URLS` | Google's public STUN | Set empty for LAN-only use with no third party |
+| `TURN_URLS`, `TURN_SECRET` | *(none)* | Relay for strict networks. See [Cloud server](#c-cloud-server). |
+| `TURN_TTL_SECONDS` | `43200` | Lifetime of TURN credentials |
+
+---
+
+## Running without Docker
+
+In `server/`, run `npm ci --omit=dev && node src/index.js`. In `client/`, run `npm ci && npm run build`, serve `client/dist` as static files over HTTPS, and proxy `/signal` to port 3001 with WebSocket upgrades.
+
+To use your own certificate with Docker, put `tls.crt` and `tls.key` in a folder and mount it over `/etc/nginx/certs` in `docker-compose.yml`.
+
+---
+
+## How it works
+
+```
+Mic ─ gain ┬ meter
+           └ limiter ─ gate ─ track ──► WebRTC senders (attached only while talking)
+
+WebRTC receivers ─ gate per peer ─ volume ─► speakers
+                                 └ recorder (last message, in memory)
+```
+
+- **Floor control.** Pressing the key asks the server for the channel. The server grants it to one peer and tells everyone who holds it. Listeners only open the gate for that peer.
+- **Connecting.** Whoever joins sends the WebRTC offers, and peers already there only answer. Two offers can therefore never collide.
+- **Server loss.** Talking needs the server, because it hands out the channel. If it goes away, the radio shows NO SERVER and reconnects by itself.
 
 ```
 ptt-radio/
-├── package.json               ← root scripts (dev, build, docker)
-├── docker-compose.yml         ← full-stack Docker deployment
-├── .gitignore
-│
-├── docs/
-│   ├── banner.svg             ← animated GitHub README banner
-│   └── README-header.md       ← badge markdown reference
-│
-├── client/                    ← React + Vite frontend
-│   ├── package.json           ← pinned to Vite ^7.0.0
-│   ├── vite.config.js         ← build config + dev proxy
-│   ├── index.html             ← HTML entry point
-│   ├── Dockerfile             ← multi-stage: build → Nginx
-│   ├── nginx.conf             ← SPA routing, security headers, gzip
-│   └── public/
-│       └── manifest.json      ← PWA manifest
-│   └── src/
-│       ├── main.jsx           ← React root mount
-│       ├── App.jsx            ← root component
-│       │
-│       ├── engine/
-│       │   └── PTTEngine.js   ← WebAudio + WebRTC + signaling core class
-│       │
-│       ├── hooks/
-│       │   ├── usePTTEngine.js  ← React bindings, persisted settings, state
-│       │   └── useKeyBind.js    ← keyboard PTT binding + live key capture
-│       │
-│       ├── components/
-│       │   ├── PTTRadioApp.jsx      ← main assembled UI
-│       │   ├── PTTButton.jsx        ← circular push-to-talk button
-│       │   ├── VUMeter.jsx          ← 24-segment LED level display
-│       │   ├── WaveformRing.jsx     ← canvas oscilloscope ring
-│       │   ├── DisplayComponents.jsx← LCD, SignalBars, PeerBadge, Squelch
-│       │   ├── SettingsPanel.jsx    ← config overlay with key capture
-│       │   └── EventLog.jsx         ← terminal-style event log
-│       │
-│       └── styles/            ← (reserved for future CSS modules)
-│
-└── server/                    ← Node.js WebSocket signaling server
-    ├── package.json
-    ├── Dockerfile
-    ├── .env.example
-    └── src/
-        └── index.js           ← WebSocket relay, rooms, heartbeat, /health
+├── docker-compose.yml
+├── client/
+│   ├── Dockerfile, nginx.conf, 10-tls-cert.sh
+│   ├── src/engine/        PTTEngine.js (audio, WebRTC, signaling), channel.js, tones.js
+│   ├── src/hooks/         usePTTEngine.js, useKeyBind.js
+│   ├── src/components/    the radio's UI
+│   └── test/
+├── server/
+│   ├── .env.example
+│   ├── src/               server.js (protocol, documented at the top), index.js
+│   └── test/
+├── desktop/
+│   ├── src/               main.js, hotkey.js, probe.js, address.js, preload.cjs, connect page
+│   └── test/
+└── e2e/                   radio.e2e.mjs, desktop.e2e.mjs
 ```
 
 ---
 
-## QuickStart — Local Development
-
-### Prerequisites
-
-- **Node.js 18+** — [nodejs.org](https://nodejs.org)
-- A modern browser with WebRTC support (Chrome 90+, Firefox 88+, Safari 15+, Edge 90+)
-- Microphone access
-
-### 1 — Clone and install
-
-```bash
-git clone https://github.com/david-spies/ptt-radio.git
-cd ptt-radio
-npm install          # installs root dev deps (concurrently)
-npm run install:all  # installs client + server deps
-```
-
-### 2 — Start both services
-
-```bash
-npm run dev
-```
-
-This starts:
-- **Client** on `http://localhost:5173` (Vite HMR)
-- **Signal server** on `ws://localhost:3001` (Node --watch)
-
-### 3 — Use the app
-
-1. Open `http://localhost:5173` in your browser
-2. Click **INIT MIC** — grant microphone permission
-3. Click **CFG** → confirm Signal Server is `ws://localhost:3001`, Room is `alpha-1`
-4. Click **CONNECT** — LCD display switches from `LOCAL` to `ONLINE`
-5. Open a second tab at the same URL, repeat steps 2–4 with the same room name
-6. Both tabs show each other's peer ID badge with a green dot in the **CONNECTED PEERS** list
-7. **Hold SPACE** (or your custom key) in one tab → the other tab plays audio in real time
-
-> **Demo mode:** If the signaling URL is blank or unreachable, the app falls back to demo mode (`LOCAL` on the LCD) automatically. Mic and PTT still work for local level/waveform testing — peers just cannot discover each other.
-
----
-
-## QuickStart — Docker (Production)
-
-### Prerequisites
-
-- [Docker](https://docs.docker.com/get-docker/) 24+
-- [Docker Compose](https://docs.docker.com/compose/) v2
-
-### 1 — Configure environment
-
-The repo ships with `server/.env.example` — a template listing every available variable with safe defaults. **This file is committed to the repo intentionally** so you always have a reference. The actual `server/.env` is in `.gitignore` and must never be committed — it is created locally by each user.
-
-```bash
-# Copy the example template to create your local environment file
-cp server/.env.example server/.env
-```
-
-For **local development and testing**, the defaults in `.env.example` work as-is — no edits required:
-
-```
-# server/.env — local defaults, no changes needed to get running
-PORT=3001
-MAX_ROOMS=500
-MAX_PEERS=8
-HEARTBEAT_MS=20000
-MSG_MAX_BYTES=65536
-ALLOWED_ORIGINS=
-```
-
-For **production deployment**, open `server/.env` in any text editor and set `ALLOWED_ORIGINS` to your domain to prevent unauthorized clients from connecting to your signal server:
-
-```
-# Example — replace with your actual domain
-ALLOWED_ORIGINS=https://ptt-radio.your-domain.com
-```
-
-> **Why `.env.example` and not `.env` directly?** The `.env` file can contain sensitive values (origins, secrets) that differ per environment and should never be committed to version control. `.env.example` is the safe, committed template — `.env` is your private local copy. This is a standard convention across most open-source server projects.
-
-### 2 — Build and start
-
-```bash
-docker compose up --build -d
-```
-
-Services:
-- **Client** → `http://localhost:8080`
-- **Signal server** → `ws://localhost:3001`
-- **Health check** → `http://localhost:3001/health`
-
-> **Note:** The client runs on port `8080` (not `80`) to avoid conflicts with any existing web server on the host. If port `8080` is also in use, edit the `client.ports` mapping in `docker-compose.yml` to any free port, e.g. `"9090:80"`.
-
-### 3 — Verify both containers are healthy
-
-```bash
-docker compose ps
-```
-
-Expected output:
-
-```
-NAME               IMAGE              STATUS
-ptt-radio-client   ptt-radio-client   Up X seconds
-ptt-radio-signal   ptt-radio-signal   Up X seconds (healthy)
-```
-
-```bash
-curl http://localhost:3001/health
-# → {"status":"ok","rooms":0,"peers":0,"uptime":...}
-
-curl -sv http://localhost:8080 2>&1 | grep "HTTP/"
-# → HTTP/1.1 200 OK
-```
-
-### 4 — View logs
-
-```bash
-docker compose logs -f
-docker logs ptt-radio-signal --tail 20
-docker logs ptt-radio-client --tail 20
-```
-
-### 5 — Stop
-
-```bash
-docker compose down
-```
-
----
-
-## Verifying Peer Connectivity
-
-After both containers are healthy, this is the definitive sequence to confirm the full stack is working end-to-end.
-
-### Step 1 — Confirm the signal server URL is set in the UI
-
-The app defaults to `ws://localhost:3001` in the CFG panel. If you cleared localStorage or are on a fresh session, verify it:
-
-1. Open `http://localhost:8080` in **Tab 1**
-2. Click **CFG**
-3. Confirm **Signal Server** is `ws://localhost:3001`
-4. Confirm **Room / Channel** is `alpha-1` (or your chosen room name)
-5. Click **SAVE & CLOSE**
-
-> **Critical:** If Signal Server is blank, the app enters Demo mode and peers cannot connect to each other. The LCD will show `LOCAL` instead of `ONLINE`.
-
-### Step 2 — Connect both tabs
-
-1. **Tab 1:** Click **INIT MIC** → grant mic permission → Click **CONNECT**
-   - LCD shows `ONLINE`, status dot turns green
-2. **Tab 2:** Open `http://localhost:8080` → repeat the same steps with the identical room name
-   - Both tabs should now show the other peer's ID in the **CONNECTED PEERS** list
-
-### Step 3 — Verify at the server level
-
-While both tabs are connected, hit the health endpoint:
-
-```bash
-curl http://localhost:3001/health
-```
-
-A fully connected two-peer session returns:
-
-```json
-{"status":"ok","rooms":1,"peers":2,"uptime":...,"memoryMB":...}
-```
-
-- `"rooms":0,"peers":0` → clients are in Demo mode, not reaching the server
-- `"rooms":1,"peers":1` → only one tab connected
-- `"rooms":1,"peers":2` → ✅ both peers connected, ready to transmit
-
-### Step 4 — Verify signaling in the logs
-
-```bash
-docker logs ptt-radio-signal --tail 20
-```
-
-A successful two-peer session looks like:
-
-```
-[signal] connect  ip=::ffff:172.x.x.x
-[signal] join     room=alpha-1 peer=xxxxxxxx size=1
-[signal] connect  ip=::ffff:172.x.x.x
-[signal] join     room=alpha-1 peer=yyyyyyyy size=2
-```
-
-`size=2` confirms both peers are in the same room and WebRTC offer/answer/ICE exchange has been brokered.
-
-### Step 5 — Test PTT audio
-
-1. In **Tab 1**, hold **Space** (or your bound key)
-2. LCD shows `TX ACTIVE`, waveform ring animates, VU meter lights up
-3. **Tab 2** plays Tab 1's microphone audio in real time
-4. Release Space → TX ends, duration appears in the event log
-
----
-
-## Configuration Reference
-
-### Settings Panel (CFG button in UI)
-
-| Setting | Default | Description |
-|---|---|---|
-| Signal Server | `ws://localhost:3001` | WebSocket URL of the signaling server. Must be set for peers to discover each other. Use `wss://` in production. |
-| Room / Channel | `alpha-1` | Room name. Any peers sharing the same name join the same channel. Case-sensitive. |
-| PTT Hotkey | `Space` | Any keyboard key, captured live via the REBIND button |
-| Input Device | Default Mic | Microphone device selection (populated after INIT MIC) |
-| Input Gain | 100% | Pre-transmit microphone amplification (0–300%) |
-| Output Gain | 100% | Incoming peer audio volume (0–200%) |
-| Channel | 1 | Display channel number (1–99), cosmetic only |
-
-Settings are persisted to `localStorage` and restored on next load. Clearing browser storage resets all settings to defaults.
-
-### Signal Server Environment Variables
-
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `3001` | TCP port to listen on |
-| `MAX_ROOMS` | `500` | Maximum concurrent rooms |
-| `MAX_PEERS` | `8` | Maximum peers per room |
-| `HEARTBEAT_MS` | `20000` | WebSocket ping interval (ms) |
-| `MSG_MAX_BYTES` | `65536` | Maximum message payload size (bytes) |
-| `ALLOWED_ORIGINS` | *(open)* | Comma-separated allowed WebSocket origins. Set in production. |
-
----
-
-## Architecture
-
-### Audio Pipeline
-
-```
-Microphone
-  └─ getUserMedia (48kHz, mono, echoCancellation, noiseSuppression)
-       └─ MediaStreamSource
-            └─ GainNode  (inputGain)
-                 └─ AnalyserNode  (VU meter + waveform)
-
-PTT DOWN → track.enabled = true  → audio flows into WebRTC sender
-PTT UP   → track.enabled = false → silence (no data sent)
-
-Incoming remote stream
-  └─ MediaStreamSource
-       └─ GainNode  (outputGain)
-            └─ AudioDestination  (speakers)
-```
-
-Opus encoding happens natively inside the WebRTC stack — no manual encoding, no WASM, no worker threads.
-
-### Signaling Protocol
-
-The signaling server is a pure relay — it never inspects or buffers audio. It only:
-
-1. Accepts `join` — adds peer to room, returns peer list, notifies existing peers
-2. Routes `offer`, `answer`, `ice` — forwarded verbatim to the named `to` peer
-3. Broadcasts `peer-left` when a connection closes
-4. Runs a WebSocket heartbeat to detect zombie connections
-
-After signaling is complete, all audio travels directly peer-to-peer via SRTP/UDP. The signaling server can go offline with no impact on in-progress calls.
-
-### WebRTC Configuration
-
-- **ICE policy:** `all` (direct, STUN, TURN fallback)
-- **STUN servers:** Google public STUN (`stun.l.google.com:19302`, stun1–3)
-- **ICE restart:** automatic on `failed` or `disconnected` state
-- **Bundle policy:** `max-bundle` — single ICE transport for all streams
-- **RTCP mux:** `require` — RTCP and RTP share a single UDP port
-
-For networks with symmetric NAT (corporate firewalls), add your own TURN server to `ICE_SERVERS` in `client/src/engine/PTTEngine.js`.
+## Security notes
+
+- Audio is encrypted between browsers (DTLS-SRTP). The signaling server carries the key fingerprints, so **you are trusting whoever runs it** not to tamper with introductions. Run your own.
+- With a private key, the server sees only a slow one-way hash of the room, channel and key. Use a long key: a short one can be guessed by whoever runs the server. Without a key, anyone who guesses the room name can join.
+- Invite links put the key after `#`, which browsers do not send to servers. Share them as you would a password.
+- Peers on a channel can see each other's IP addresses, as in any peer-to-peer call.
 
 ---
 
 ## Troubleshooting
 
-### Peers not appearing in the connected peers list
+| Symptom | Fix |
+|---|---|
+| "Browsers only allow the microphone on HTTPS or localhost" | Use `https://<host>:8443` instead of `http://<host>:8080` |
+| Display shows **NO SERVER** | Check `docker compose ps`. Clear **Signal server** in CFG unless you run it elsewhere. |
+| **ONLINE**, but nobody listed | Room, channel number and private key must all match. An invite link sets all three. |
+| Peer stuck on "linking" | A firewall is blocking direct links. Add the relay from [Cloud server](#c-cloud-server), steps 5 and 6. |
+| An invite link does not open for others | It was copied from `localhost`. Open the `https://` address yourself, then click INVITE. |
+| Desktop: the key does nothing in other windows | CFG shows the reason under the hotkey. Usually it is a Wayland session: log out and choose an X11 or Xorg session. |
+| Desktop: "certificate has changed" | Expected after `docker compose down -v`. Otherwise do not continue. |
+| Port 8080 or 8443 already in use | Change the left-hand number under `client: ports:` in `docker-compose.yml` |
+| `env_file` error from Compose | Update to Compose 2.24+, or create the file: `cp server/.env.example server/.env` |
+| Build errors after moving to Vite 8 | This project uses Vite 7. Run `npm ci` in `client/` to restore the locked versions. |
 
-**Symptom:** Both tabs show `ONLINE` but the peers list stays empty, or LCD shows `LOCAL` instead of `ONLINE`.
+### Upgrading
 
-**Cause:** The Signal Server URL is blank or wrong — the app is in Demo mode.
+**From v2.0:** run `git pull`, then `docker compose up --build -d`. The server must be on 2.1 for the desktop key to work.
 
-**Fix:**
-1. Click **CFG** in each tab
-2. Set **Signal Server** to `ws://localhost:3001` (local) or `wss://your-domain.com` (production)
-3. Ensure both tabs use the **exact same Room name** (case-sensitive)
-4. Click **SAVE & CLOSE** → **DISCONNECT** → **CONNECT**
-5. Verify with `curl http://localhost:3001/health` — should show `"peers":2`
-
----
-
-### Docker client container crash-loops on startup
-
-**Symptom:** `docker compose ps` shows `ptt-radio-client` as `Restarting`.
-
-**Diagnosis:**
-```bash
-docker logs ptt-radio-client
-```
-
-**Common causes and fixes:**
-
-| Error in logs | Cause | Fix |
-|---|---|---|
-| `invalid number of arguments in "add_header"` | Multi-line `gzip_types` in `nginx.conf` shifts line count, breaking CSP header parsing | Ensure `gzip_types` is on a single line in `nginx.conf` |
-| `bind() to 0.0.0.0:80 failed` | Port 80 already in use on host | Change `"80:80"` to `"8080:80"` in `docker-compose.yml` |
-| `nginx: [emerg] invalid parameter` | Syntax error in `nginx.conf` | Validate with `nginx -t` inside container |
-
----
-
-### Port 80 already in use
-
-**Symptom:** `docker compose up` fails with `failed to bind host port 0.0.0.0:80/tcp: address already in use`.
-
-**Diagnosis:**
-```bash
-sudo ss -tlnp | grep ':80'
-```
-
-**Fix:** Edit `docker-compose.yml`, change the client port mapping:
-
-```yaml
-# Before
-ports:
-  - "80:80"
-  - "443:443"
-
-# After — use any free port on the left side
-ports:
-  - "8080:80"
-  - "8443:443"
-```
-
-Client will be available at `http://localhost:8080`.
-
----
-
-### npm audit vulnerabilities after install
-
-**Symptom:** `npm install` reports vulnerabilities.
-
-**Fix — safe non-breaking fixes first:**
-```bash
-npm audit fix
-```
-
-**If esbuild vulnerability remains** (moderate — dev only):
-```bash
-# Do NOT use npm audit fix --force — it installs Vite 8 which breaks the build
-# Instead, stay on Vite 7 which has 0 vulnerabilities:
-npm install vite@7 --save-dev
-```
-
-> The esbuild dev-server vulnerability only affects `npm run dev` on your local machine. The compiled `dist/` output in Docker has zero exposure. Vite 8 is not yet fully supported by `@vitejs/plugin-react` and will break the build.
-
----
-
-### Build fails after upgrading to Vite 8
-
-**Symptom:** `npm run build` fails with `TypeError: manualChunks is not a function` or `Cannot find package 'esbuild'`.
-
-**Cause:** Vite 8 switched from Rollup to Rolldown and unbundled esbuild. `@vitejs/plugin-react@4.x` does not support Vite 8.
-
-**Fix:** Pin back to Vite 7 in `client/package.json`:
-
-```json
-"devDependencies": {
-  "vite": "^7.0.0",
-  "@vitejs/plugin-react": "^4.3.1"
-}
-```
-
-Then clean install:
-```bash
-rm -rf node_modules package-lock.json
-npm install
-npm run build
-```
-
-Also ensure `vite.config.js` uses the object form for `manualChunks` (compatible with Rollup/Vite 7):
-
-```js
-rollupOptions: {
-  output: {
-    manualChunks: {
-      react: ["react", "react-dom"],
-    },
-  },
-},
-```
-
----
-
-### docker compose version warning
-
-**Symptom:** `WARN the attribute 'version' is obsolete`.
-
-**Fix:** Remove the `version:` line from `docker-compose.yml`. Modern Docker Compose (v2) ignores it and warns on every run.
-
----
-
-### `docker compose up` warns about buildx not installed
-
-**Symptom:** `WARN Docker Compose is configured to build using Bake, but buildx isn't installed`.
-
-This is a non-fatal warning. The build completes correctly using the standard Docker builder. To suppress it, install buildx:
-
-```bash
-# Install Docker buildx plugin
-sudo apt-get install docker-buildx-plugin
-
-# Or via Docker Desktop — it includes buildx by default
-```
-
----
-
-## Manual Production Deployment
-
-### Signal Server (Node.js)
-
-```bash
-cd server
-cp .env.example .env
-# edit .env — set PORT, ALLOWED_ORIGINS
-npm install --omit=dev
-node src/index.js
-```
-
-With PM2 for process management:
-
-```bash
-npm install -g pm2
-pm2 start src/index.js --name ptt-radio-server
-pm2 save
-pm2 startup
-```
-
-### Client (Static Files)
-
-```bash
-cd client
-npm install
-npm run build
-# dist/ contains the production static files
-# Serve with: Nginx, Caddy, S3+CloudFront, Vercel, etc.
-```
-
-**Important:** The signaling server must use **WSS** (WebSocket Secure) in production because browsers block mixed content (HTTPS page → WS connection). Place it behind a TLS-terminating reverse proxy and expose it at `wss://your-domain.com`.
-
-Sample Caddy reverse proxy snippet:
-
-```
-your-domain.com {
-    reverse_proxy /signal localhost:3001
-    root * /var/www/ptt-radio/dist
-    file_server
-    try_files {path} /index.html
-}
-```
-
----
-
-## Browser Support
-
-| Browser | Minimum Version | Notes |
-|---|---|---|
-| Chrome / Edge | 90 | Full support |
-| Firefox | 88 | Full support |
-| Safari | 15.4 | Requires user gesture before `getUserMedia` |
-| Mobile Chrome | 90 | Hold button supported via touch events |
-| Mobile Safari | 15.4 | Works; no keyboard hotkey on mobile |
-
-WebRTC is blocked in HTTP contexts on mobile Safari — serve over HTTPS in production.
-
----
-
-## Security Notes
-
-- **No audio on server.** The signaling server only routes text messages. All audio is E2E-encrypted via SRTP between peers.
-- **Set `ALLOWED_ORIGINS`** in production to prevent unauthorized clients from connecting to your signaling server.
-- **Use TLS.** Deploy behind HTTPS/WSS. `getUserMedia` and WebRTC are blocked in insecure contexts by all modern browsers.
-- **Room names are not passwords.** Anyone who knows a room name can join. Add an authentication layer (JWT in the join message, verified server-side) for private channels.
-- **Peer IDs** are 8-character random alphanumeric strings generated client-side. They are not authenticated.
+**From v1:** update the server and every client together, because the signaling protocol changed. v1's demo mode is gone: an unreachable server is now shown instead of hidden.
 
 ---
 
 ## Contributing
 
-Pull requests welcome. Key areas for contribution:
+Pull requests welcome. Run `npm test`, `npm run lint` and `npm run test:e2e` first. Ideas:
 
-- **TURN server integration** — configurable relay for symmetric NAT
-- **Room authentication** — JWT or pre-shared key validation on join
-- **Text chat** — WebRTC data channel alongside audio
-- **Recording** — MediaRecorder API to save TX sessions locally
-- **Electron wrapper** — system tray, global hotkeys, no browser needed
-- **Tests** — unit tests for PTTEngine state machine
+- **Windows and macOS** testing of the desktop app
+- **SFU option** for channels with more than about 8 people
+- **Text messages** over a WebRTC data channel
 
 ---
 
@@ -610,10 +425,4 @@ Pull requests welcome. Key areas for contribution:
 
 MIT © PTT-Radio Contributors
 
----
-
-## Acknowledgements
-
-Built on open standards: [WebRTC](https://webrtc.org/), [Opus](https://opus-codec.org/), [WebAudio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API).
-
-Inspired by [VoxShare](https://github.com/voxshare), [Mumble](https://www.mumble.info/), and [PTT4E](https://github.com/Zulko/ptt4e).
+Built on [WebRTC](https://webrtc.org/), [Opus](https://opus-codec.org/) and the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). Inspired by VoxShare, [Mumble](https://www.mumble.info/) and PTT4E.

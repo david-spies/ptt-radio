@@ -38,3 +38,6 @@ desktop.ini
 # Misc
 *.tsbuildinfo
 .cache/
+
+# Desktop builds
+desktop/dist/

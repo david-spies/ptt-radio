@@ -1,0 +1,64 @@
+{
+  "name": "ptt-radio-desktop",
+  "version": "2.1.0",
+  "private": true,
+  "description": "PTT-Radio desktop app: push to talk from any window",
+  "homepage": "https://github.com/david-spies/ptt-radio",
+  "author": "PTT-Radio Contributors <noreply@github.com>",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.david-spies.ptt-radio",
+    "productName": "PTT-Radio",
+    "npmRebuild": false,
+    "files": [
+      "src/**",
+      "build/icon.png"
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Network",
+      "executableName": "ptt-radio",
+      "synopsis": "Push-to-talk radio over WebRTC",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "packageName": "ptt-radio"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "PTT-Radio sends your voice while you hold the talk key."
+      }
+    },
+    "publish": null,
+    "artifactName": "ptt-radio-${version}-${os}-${arch}.${ext}"
+  },
+  "desktopName": "ptt-radio.desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/david-spies/ptt-radio.git"
+  }
+}

@@ -2,43 +2,40 @@ services:
 
   # ── Signaling server ─────────────────────────────────────────────────────────
   signal:
-    build:
-      context: ./server
-      dockerfile: Dockerfile
+    build: ./server
     container_name: ptt-radio-signal
     restart: unless-stopped
-    env_file: ./server/.env
+    # Optional: copy server/.env.example to server/.env to change the defaults
+    env_file:
+      - path: ./server/.env
+        required: false
     environment:
-      PORT: 3001
-      MAX_ROOMS: 500
-      MAX_PEERS: 8
+      PORT: 3001          # fixed: the client container proxies to this port
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"   # this machine only, for the health check
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-    networks:
-      - ptt-net
 
-  # ── Client (Nginx static file serving) ───────────────────────────────────────
+  # ── Client (Nginx: static files, HTTPS and the /signal proxy) ────────────────
   client:
-    build:
-      context: ./client
-      dockerfile: Dockerfile
+    build: ./client
     container_name: ptt-radio-client
     restart: unless-stopped
+    environment:
+      # Extra names or IPs for the generated certificate, e.g. 192.168.1.20,radio.lan
+      TLS_HOSTS: ${TLS_HOSTS:-}
     ports:
-      - "8080:80"
-      - "8443:443"
+      - "8080:80"     # http://localhost:8080 on this machine
+      - "8443:443"    # https://<this-machine's-IP>:8443 from any other
+    volumes:
+      - certs:/etc/nginx/certs   # replace with ./certs:/etc/nginx/certs:ro to use your own
     depends_on:
       signal:
         condition: service_healthy
-    networks:
-      - ptt-net
 
-networks:
-  ptt-net:
-    driver: bridge
+volumes:
+  certs:

@@ -1,211 +1,121 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PTTEngine } from "../engine/PTTEngine.js";
+import { defaultSignalingUrl, parseInvite, roomIdFor } from "../engine/channel.js";
+
+const STORAGE_KEY = "ptt-radio:settings:v2";
+const LEGACY_KEY = "ptt-radio:settings";
 
 const DEFAULT_SETTINGS = {
-  signalingUrl: "",       // set at connect time
+  callsign: "",
+  signalingUrl: "",        // blank = the server that served this page
   room: "alpha-1",
-  pttKey: "Space",
-  inputDevice: "",
-  inputGain: 1.0,
-  outputGain: 1.0,
   channel: 1,
+  key: "",                 // blank = open channel
+  pttKey: "Space",
+  globalKey: "ControlRight", // desktop app only: works while another window has focus
+  pttMode: "hold",         // hold | toggle
+  tones: true,
+  inputDevice: "",
+  outputDevice: "",
+  inputGain: 1,
+  outputGain: 1,
 };
 
 function loadSettings() {
+  let saved = {};
   try {
-    const raw = localStorage.getItem("ptt-radio:settings");
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
+    const current = localStorage.getItem(STORAGE_KEY);
+    saved = JSON.parse(current ?? localStorage.getItem(LEGACY_KEY)) ?? {};
+    // v1 told everyone to type this in; the page now finds its own server.
+    if (!current && /^wss?:\/\/localhost:3001\/?$/.test(saved.signalingUrl)) saved.signalingUrl = "";
+  } catch { /* unreadable or unavailable storage: use defaults */ }
+  return { ...DEFAULT_SETTINGS, ...saved, ...parseInvite(window.location.hash) };
 }
 
-function saveSettings(s) {
-  try {
-    localStorage.setItem("ptt-radio:settings", JSON.stringify(s));
-  } catch { /* storage may be unavailable */ }
-}
+const targetFor = async (s) => ({
+  url: s.signalingUrl.trim() || defaultSignalingUrl(),
+  roomId: await roomIdFor(s),
+  callsign: s.callsign,
+});
 
-/**
- * usePTTEngine — single hook that owns the entire PTTEngine lifecycle.
- *
- * Returns everything the UI needs to render and interact with the radio.
- */
+/** Owns the engine, persisted settings and the activity log. */
 export function usePTTEngine() {
-  const engineRef  = useRef(null);
+  const [settings, setSettingsState] = useState(loadSettings);
+  const [radio, setRadio] = useState(null);
+  const [log, setLog] = useState([]);
+  const [devices, setDevices] = useState({ inputs: [], outputs: [] });
+  const engineRef = useRef(null);
+  const settingsRef = useRef(settings);
 
-  // ── Persisted settings
-  const [settings, _setSettings] = useState(loadSettings);
-  const setSettings = useCallback((next) => {
-    _setSettings(next);
-    saveSettings(next);
-  }, []);
-
-  // ── Dynamic state
-  const [appState,       setAppState]       = useState("idle");   // idle | initializing | ready | connected
-  const [sigState,       setSigState]       = useState("idle");   // idle | connecting | connected | demo | disconnected
-  const [transmitting,   setTransmitting]   = useState(false);
-  const [levelDb,        setLevelDb]        = useState(-120);
-  const [peers,          setPeers]          = useState([]);
-  const [lastTxDuration, setLastTxDuration] = useState(0);
-  const [devices,        setDevices]        = useState({ inputs: [], outputs: [] });
-  const [eventLog,       setEventLog]       = useState([]);
-
-  // Expose analyser to waveform canvas
-  const analyserRef = useRef(null);
-
-  // ── Engine event handler
-  const handleEvent = useCallback((event) => {
-    const { type, ...payload } = event;
-
-    setEventLog((prev) => [
-      { time: new Date().toISOString().slice(11, 19), type, payload },
-      ...prev.slice(0, 49),
-    ]);
-
-    switch (type) {
-      case "audioReady":
-        setAppState("ready");
-        break;
-
-      case "level":
-        setLevelDb(payload.db);
-        break;
-
-      case "signalingState":
-        setSigState(payload.state);
-        if (payload.state === "connected" || payload.state === "demo") {
-          setAppState("connected");
-        } else if (payload.state === "disconnected" || payload.state === "idle") {
-          setAppState((prev) => (prev === "connected" ? "ready" : prev));
-          setPeers([]);
-        }
-        break;
-
-      case "transmitting":
-        setTransmitting(payload.active);
-        if (!payload.active && payload.duration != null) {
-          setLastTxDuration(payload.duration);
-        }
-        break;
-
-      case "peerJoined":
-        setPeers((p) => {
-          if (p.find((x) => x.id === payload.peerId)) return p;
-          return [...p, { id: payload.peerId, state: "connecting" }];
-        });
-        break;
-
-      case "peerConnected":
-      case "peerState":
-        setPeers((p) =>
-          p.map((x) => x.id === payload.peerId ? { ...x, state: payload.state || "connected" } : x)
-        );
-        break;
-
-      case "peerLeft":
-        setPeers((p) => p.filter((x) => x.id !== payload.peerId));
-        break;
-
-      case "peerList":
-        setPeers((payload.peers || []).map((id) => ({ id, state: "connecting" })));
-        break;
-    }
-  }, []);
-
-  // ── Create engine once
   useEffect(() => {
-    const engine = new PTTEngine(handleEvent);
+    const engine = new PTTEngine(setRadio, (text) =>
+      setLog((prev) => [{ id: crypto.randomUUID?.() ?? Math.random(), time: new Date().toLocaleTimeString([], { hour12: false }), text }, ...prev].slice(0, 50)));
     engineRef.current = engine;
-
-    // Load persisted settings into engine
-    engine.setInputGain(loadSettings().inputGain);
-    engine.setOutputGain(loadSettings().outputGain);
-
-    // Enumerate audio devices (may be empty before permission granted)
-    navigator.mediaDevices?.enumerateDevices()
-      .then((devs) => setDevices({
-        inputs:  devs.filter((d) => d.kind === "audioinput"),
-        outputs: devs.filter((d) => d.kind === "audiooutput"),
-      }))
-      .catch(() => {});
-
-    return () => {
-      engine.disconnect();
-      engineRef.current = null;
-    };
-  }, [handleEvent]);
-
-  // ── Sync gain settings to engine when they change
-  useEffect(() => {
-    engineRef.current?.setInputGain(settings.inputGain);
-    engineRef.current?.setOutputGain(settings.outputGain);
-  }, [settings.inputGain, settings.outputGain]);
-
-  // ── Actions ─────────────────────────────────────────────────────────────────
-
-  const initAudio = useCallback(async (deviceId) => {
-    setAppState("initializing");
-    try {
-      const engine = engineRef.current;
-      await engine.initAudio(deviceId || settings.inputDevice || null);
-      analyserRef.current = engine.analyserNode;
-
-      // Re-enumerate with labels now that permission is granted
-      const devs = await engine.getAudioDevices();
-      setDevices(devs);
-    } catch (err) {
-      console.error("[PTT] initAudio error:", err);
-      setAppState("idle");
-      throw err;
+    setRadio(engine.state);
+    // The key must not linger in the address bar or history.
+    if (parseInvite(window.location.hash)) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settingsRef.current)); } catch { /* ignore */ }
     }
-  }, [settings.inputDevice]);
+    return () => { engine.powerOff(); };
+  }, []);
 
-  const connectToRoom = useCallback(async (url, room) => {
+  const refreshDevices = useCallback(async () => {
+    const all = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])) ?? [];
+    const usable = all.filter((d) => d.deviceId);
+    setDevices({
+      inputs: usable.filter((d) => d.kind === "audioinput"),
+      outputs: usable.filter((d) => d.kind === "audiooutput"),
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshDevices();
+    navigator.mediaDevices?.addEventListener?.("devicechange", refreshDevices);
+    return () => navigator.mediaDevices?.removeEventListener?.("devicechange", refreshDevices);
+  }, [refreshDevices]);
+
+  /** Merge, persist, and apply whatever can change live. */
+  const updateSettings = useCallback(async (patch) => {
+    const before = settingsRef.current;
+    const next = { ...before, ...patch };
+    settingsRef.current = next;
+    setSettingsState(next);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+
     const engine = engineRef.current;
-    if (!engine || appState === "idle") return;
-    await engine.connect(url, room);
-  }, [appState]);
-
-  const disconnectFromRoom = useCallback(() => {
-    engineRef.current?.disconnect();
-    setSigState("idle");
-    setAppState("ready");
-    setPeers([]);
+    const changed = (...keys) => keys.some((k) => before[k] !== next[k]);
+    engine.setOptions({ inputGain: next.inputGain, outputGain: next.outputGain, tones: next.tones });
+    if (engine.state.link === "off") return;
+    if (changed("inputDevice")) {
+      engine.setMicrophone(next.inputDevice).catch(() =>
+        setRadio((r) => ({ ...r, error: "Could not switch to that microphone." })));
+    }
+    if (changed("outputDevice")) engine.setOutput(next.outputDevice);
+    if (changed("room", "channel", "key", "signalingUrl", "callsign")) {
+      const target = await targetFor(next);
+      if (settingsRef.current === next) engine.tune(target); // skip stops passed while channel-surfing
+    }
   }, []);
 
-  const startTransmit = useCallback(() => {
-    engineRef.current?.startTransmit();
-  }, []);
-
-  const stopTransmit = useCallback(() => {
-    engineRef.current?.stopTransmit();
-  }, []);
-
-  const peerId = engineRef.current?.peerId ?? "--------";
+  const powerOn = useCallback(async () => {
+    const s = settingsRef.current;
+    const engine = engineRef.current;
+    engine.setOptions({ inputGain: s.inputGain, outputGain: s.outputGain, tones: s.tones });
+    // Without HTTPS there is no crypto to derive a private channel, and no microphone either:
+    // let powerOn explain that.
+    const target = window.isSecureContext || !s.key ? await targetFor(s) : { url: "", roomId: "", callsign: "" };
+    await engine.powerOn(target, { deviceId: s.inputDevice, outputId: s.outputDevice });
+    refreshDevices(); // names are only visible once the microphone is allowed
+  }, [refreshDevices]);
 
   return {
-    // State
-    appState,
-    sigState,
-    transmitting,
-    levelDb,
-    peers,
-    lastTxDuration,
-    devices,
-    eventLog,
-    settings,
-    peerId,
-
-    // Refs
-    analyserRef,
-
-    // Actions
-    setSettings,
-    initAudio,
-    connectToRoom,
-    disconnectFromRoom,
-    startTransmit,
-    stopTransmit,
+    settings, updateSettings, devices, log, powerOn,
+    radio: radio ?? { link: "off", tx: "idle", peers: [], holder: null },
+    powerOff: useCallback(() => engineRef.current.powerOff(), []),
+    startTransmit: useCallback(() => engineRef.current.startTransmit(), []),
+    stopTransmit: useCallback(() => engineRef.current.stopTransmit(), []),
+    replayLast: useCallback(() => engineRef.current.replayLast(), []),
+    getAnalyser: useCallback(() => engineRef.current?.analyser ?? null, []),
   };
 }

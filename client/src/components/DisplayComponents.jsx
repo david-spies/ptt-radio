@@ -1,61 +1,63 @@
 // ─── LCDDisplay ──────────────────────────────────────────────────────────────
-const STATE_LABELS = {
-  idle:         "STANDBY",
-  connecting:   "CONN...",
-  connected:    "ONLINE",
-  demo:         "LOCAL",
-  disconnected: "OFFLINE",
-  transmitting: "TX ACTIVE",
-};
-
-export function LCDDisplay({ channel, room, state, peerCount, txDuration }) {
+// The channel readout doubles as the tuner, like the knob on a handheld.
+export function LCDDisplay({ channel, room, isPrivate, status, statusColor, detail, onTune }) {
+  const step = (delta) => onTune(((channel - 1 + delta + 99) % 99) + 1);
   return (
     <div style={{
-      background: "#060e06",
-      border: "1px solid #1a3a1a",
-      borderRadius: 5,
-      padding: "9px 12px",
-      fontFamily: "'IBM Plex Mono', monospace",
-      lineHeight: 1.6,
-      color: "#4ade80",
-      textShadow: "0 0 8px rgba(74,222,128,0.25)",
-      flex: 1,
+      flex: 1, minWidth: 0, padding: "9px 12px", lineHeight: 1.6, borderRadius: 5,
+      background: "#060e06", border: "1px solid #1f3a1f", textShadow: "0 0 8px rgba(74,222,128,0.25)",
     }}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-        <span style={{ color: "#86efac", fontSize: 14, fontWeight: 600, letterSpacing: 2 }}>
-          CH {String(channel).padStart(3, "0")}
+      <div className="row between">
+        <span className="row" style={{ gap: 6, fontSize: 15, fontWeight: 600, letterSpacing: 1 }}>
+          <Tune label="Channel down" onClick={() => step(-1)}>‹</Tune>
+          <span aria-live="polite">CH {String(channel).padStart(2, "0")}</span>
+          <Tune label="Channel up" onClick={() => step(1)}>›</Tune>
         </span>
-        <span style={{ fontSize: 11, color: "#4ade80", opacity: 0.7 }}>
-          {STATE_LABELS[state] ?? state.toUpperCase()}
-        </span>
+        <span role="status" style={{ color: statusColor, fontWeight: 600 }}>{status}</span>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", opacity: 0.6, fontSize: 10 }}>
-        <span>{room ? room.toUpperCase().slice(0, 12) : "NO ROOM"}</span>
-        <span>{peerCount} PEER{peerCount !== 1 ? "S" : ""}</span>
+      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {isPrivate ? "PRIVATE · " : ""}{room.toUpperCase()}
       </div>
-      {txDuration > 0 && (
-        <div style={{ marginTop: 4, color: "#fbbf24", fontSize: 9 }}>
-          LAST TX: {(txDuration / 1000).toFixed(1)}s
-        </div>
-      )}
+      <div className="hint" style={{ minHeight: 17 }}>{detail}</div>
     </div>
   );
 }
 
+function Tune({ label, onClick, children }) {
+  return (
+    <button
+      type="button" aria-label={label} title={label} onClick={onClick}
+      style={{
+        width: 26, height: 26, borderRadius: 4, cursor: "pointer", font: "inherit", lineHeight: 1,
+        background: "#0a1a0a", border: "1px solid #1f3a1f", color: "#4ade80",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 // ─── SignalBars ───────────────────────────────────────────────────────────────
-export function SignalBars({ strength = 0 }) {
+// Measured from the slowest peer link: 5 bars under 60 ms, 1 bar while linking.
+export function strengthOf(peers) {
+  if (!peers.length) return 0;
+  if (peers.some((p) => p.state !== "connected")) return 1;
+  const worst = Math.max(...peers.map((p) => p.rttMs ?? 0));
+  return worst < 60 ? 5 : worst < 120 ? 4 : worst < 250 ? 3 : 2;
+}
+
+export function SignalBars({ strength }) {
   return (
     <div
+      role="img"
+      aria-label={strength ? `Link quality ${strength} of 5` : "No peers linked"}
+      title={strength ? `Link quality ${strength} of 5` : "No peers linked"}
       style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 14 }}
-      aria-label={`Signal strength: ${strength} of 5`}
     >
       {[1, 2, 3, 4, 5].map((b) => (
         <div key={b} style={{
-          width: 3,
-          height: 4 + b * 2,
-          background: b <= strength ? "#22c55e" : "#1a2e1a",
-          borderRadius: 1,
-          transition: "background 0.3s",
+          width: 3, height: 4 + b * 2, borderRadius: 1, transition: "background 0.3s",
+          background: b <= strength ? "#22c55e" : "#1f3a1f",
         }} />
       ))}
     </div>
@@ -63,71 +65,25 @@ export function SignalBars({ strength = 0 }) {
 }
 
 // ─── PeerBadge ────────────────────────────────────────────────────────────────
-export function PeerBadge({ peer, isTransmitting }) {
-  const connected = peer.state === "connected";
-  return (
-    <div style={{
-      display: "flex",
-      alignItems: "center",
-      gap: 8,
-      padding: "5px 9px",
-      background: isTransmitting ? "rgba(34,197,94,0.07)" : "rgba(255,255,255,0.02)",
-      border: `1px solid ${isTransmitting ? "rgba(34,197,94,0.25)" : "rgba(255,255,255,0.05)"}`,
-      borderRadius: 5,
-      transition: "all 0.2s",
-    }}>
-      <div style={{
-        width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
-        background: connected ? "#22c55e" : peer.state === "connecting" ? "#f59e0b" : "#ef4444",
-        boxShadow: connected ? "0 0 5px rgba(34,197,94,0.5)" : "none",
-        transition: "background 0.3s",
-      }} />
-      <span style={{
-        fontFamily: "'IBM Plex Mono', monospace",
-        fontSize: 11, color: "#8a9e8a", flex: 1,
-      }}>
-        {peer.id}
-      </span>
-      {isTransmitting && (
-        <span style={{
-          fontSize: 9, color: "#22c55e",
-          fontFamily: "'IBM Plex Mono', monospace",
-          letterSpacing: 1,
-          animation: "tx-flash 0.5s ease infinite",
-        }}>
-          TX
-        </span>
-      )}
-      <span style={{
-        fontSize: 9,
-        fontFamily: "'IBM Plex Mono', monospace",
-        color: "#1a2e1a",
-        letterSpacing: 1,
-      }}>
-        {peer.state.toUpperCase()}
-      </span>
-    </div>
-  );
-}
+const PEER_STATES = { new: "linking", connecting: "linking", disconnected: "relinking", failed: "no route" };
 
-// ─── SquelchIndicator ─────────────────────────────────────────────────────────
-export function SquelchIndicator({ active }) {
+export function PeerBadge({ peer, holdsFloor }) {
+  const connected = peer.state === "connected";
+  const talking = holdsFloor && connected;
+  const color = connected ? "#22c55e" : peer.state === "failed" ? "#ef4444" : "#f59e0b";
   return (
-    <div style={{
-      display: "flex", gap: 2, alignItems: "center",
-      opacity: active ? 1 : 0.15,
-      transition: "opacity 0.25s",
+    <li className="row" style={{
+      gap: 8, padding: "6px 9px", borderRadius: 5, listStyle: "none",
+      background: talking ? "rgba(34,197,94,0.1)" : "rgba(255,255,255,0.02)",
+      border: `1px solid ${talking ? "#22c55e" : "#14261a"}`,
     }}>
-      {Array.from({ length: 7 }).map((_, i) => (
-        <div key={i} style={{
-          width: 2,
-          height: active ? `${5 + Math.sin(i * 1.1) * 4 + 4}px` : "4px",
-          background: "#22c55e",
-          borderRadius: 1,
-          transition: "height 0.08s",
-          transitionDelay: active ? `${i * 0.025}s` : "0s",
-        }} />
-      ))}
-    </div>
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, background: color }} />
+      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{peer.callsign}</span>
+      <span className="hint" style={{ color: talking ? "#4ade80" : connected ? undefined : color }}>
+        {talking ? "TALKING" : connected
+          ? `${peer.relayed ? "relay · " : ""}${peer.rttMs == null ? "linked" : `${peer.rttMs} ms`}`
+          : PEER_STATES[peer.state] ?? peer.state}
+      </span>
+    </li>
   );
 }
